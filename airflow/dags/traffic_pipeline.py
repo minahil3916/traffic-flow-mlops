@@ -38,4 +38,11 @@ with DAG(
         bash_command=f"cd {PROJECT_DIR} && {PYTHON} src/models/random_forest.py",
     )
 
+    detect_data_drift = BashOperator(
+        task_id="detect_data_drift",
+        bash_command=f"cd {PROJECT_DIR} && {PYTHON} src/monitoring/data_drift.py",
+    )
+
     split_data >> normalize_data >> create_sequences >> train_random_forest
+
+    split_data >> detect_data_drift
