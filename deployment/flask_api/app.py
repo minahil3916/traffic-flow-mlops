@@ -30,6 +30,7 @@ def parse_sequence(payload):
 
 
 def create_app(model=None, threshold=None):
+    logging.basicConfig(level=logging.INFO)
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
     # Provisional value (vehicles per 5 minutes): agree the real one with the team
