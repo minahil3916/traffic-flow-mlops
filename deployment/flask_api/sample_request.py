@@ -1,5 +1,6 @@
 """Send 12 real test-set readings to the running API and compare with actual flow."""
 import json
+import os
 import urllib.request
 
 import numpy as np
@@ -7,7 +8,7 @@ import numpy as np
 test = np.load("data/processed/traffic_splits.npz")["test"]
 body = json.dumps({"sequence": test[:12].tolist()}).encode()
 request = urllib.request.Request(
-    "http://127.0.0.1:8000/predict",
+    os.getenv("API_URL", "http://127.0.0.1:8000") + "/predict",
     data=body,
     headers={"Content-Type": "application/json"},
 )
