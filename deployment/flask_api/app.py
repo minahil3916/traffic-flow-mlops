@@ -6,6 +6,7 @@ import numpy as np
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
+from deployment.flask_api import metrics
 from deployment.flask_api.model_loader import FEATURES, LOOKBACK, SENSORS, load_model
 
 EXPECTED_SHAPE = (LOOKBACK, SENSORS, len(FEATURES))
@@ -41,6 +42,7 @@ def create_app(model=None, threshold=None):
             model = load_model()
         except Exception:
             logger.exception("Model could not be loaded")
+    metrics.init_metrics(app, model)
 
     @app.get("/health")
     def health():
@@ -70,6 +72,7 @@ def create_app(model=None, threshold=None):
         try:
             sequence = parse_sequence(request.get_json(silent=True))
         except ValueError as error:
+            metrics.DATA_QUALITY_FAILURES.inc()
             return jsonify(error=str(error)), 400
         flows = model.predict(sequence)
         alerts = [
@@ -77,6 +80,8 @@ def create_app(model=None, threshold=None):
             for i, f in enumerate(flows)
             if f > threshold
         ]
+        metrics.PREDICTIONS.labels(model.version).inc()
+        metrics.CONGESTED_SENSORS.set(len(alerts))
         # Log metadata only, never the request body
         logger.info("prediction version=%s alerts=%d", model.version, len(alerts))
         return jsonify(

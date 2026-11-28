@@ -7,7 +7,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY deployment/flask_api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY deployment ./deployment
+COPY deployment/__init__.py ./deployment/
+COPY deployment/flask_api ./deployment/flask_api
 COPY reports/normalization_statistics.csv ./reports/
 COPY artifacts/random_forest.joblib ./artifacts/
 
@@ -19,4 +20,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--preload", "--access-logfile", "-", "deployment.flask_api.app:create_app()"]
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "4", "--access-logfile", "-", "deployment.flask_api.app:create_app()"]
