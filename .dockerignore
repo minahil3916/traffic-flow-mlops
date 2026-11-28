@@ -1,0 +1,7 @@
+# Send only what the image needs
+*
+!deployment
+!reports/normalization_statistics.csv
+!artifacts/random_forest.joblib
+**/__pycache__
+**/.env

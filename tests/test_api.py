@@ -77,3 +77,14 @@ def test_too_large(client):
 
 def test_unknown_route(client):
     assert client.get("/missing").status_code == 404
+
+
+def test_metrics(client):
+    client.post("/predict", json={"sequence": sequence()})
+    client.post("/predict", json={})
+    response = client.get("/metrics")
+    text = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert 'endpoint="/predict",method="POST",status="200"' in text
+    assert "traffic_api_data_quality_failures_total" in text
+    assert "traffic_api_model_loaded 1.0" in text

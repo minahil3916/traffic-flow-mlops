@@ -1,0 +1,9 @@
+service: "deployment.bento.service:TrafficService"
+include:
+  - "deployment/__init__.py"
+  - "deployment/flask_api/*.py"
+  - "deployment/bento/*.py"
+python:
+  requirements_txt: "deployment/bento/requirements.txt"
+docker:
+  python_version: "3.14"
