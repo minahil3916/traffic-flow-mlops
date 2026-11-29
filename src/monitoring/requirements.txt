@@ -1,0 +1,6 @@
+# Drift environment: Evidently does not work with pandas 3 yet
+evidently==0.7.23
+pandas<3
+numpy==2.5.5
+pyyaml
+prometheus-client==0.26.0

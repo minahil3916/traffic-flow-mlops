@@ -23,3 +23,8 @@ quality_gate:
 mlflow:
   experiment: Traffic Flow Forecasting
   registered_model: traffic-flow-rf
+
+drift:
+  output_dir: reports/drift
+  sample_size: 50000
+  share_threshold: 0.5   # retrain when at least half of the columns drifted

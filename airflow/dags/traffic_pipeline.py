@@ -1,48 +1,98 @@
+"""Traffic forecasting pipeline: validate, preprocess, check drift, retrain if needed."""
+import logging
+import os
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
 
-from datetime import datetime
-
-from airflow.sdk import DAG
 from airflow.providers.standard.operators.bash import BashOperator
+from airflow.providers.standard.operators.empty import EmptyOperator
+from airflow.providers.standard.operators.python import BranchPythonOperator
+from airflow.sdk import DAG, Param
+
+PROJECT_DIR = Path(os.getenv("PROJECT_DIR", Path(__file__).resolve().parents[2]))
+# Airflow and Evidently run in their own environments, separate from the model code
+PYTHON = os.getenv("PROJECT_PYTHON", "python")
+DRIFT_PYTHON = os.getenv("DRIFT_PYTHON", PYTHON)
+
+sys.path.append(str(PROJECT_DIR))
+from src.monitoring.decision import choose_branch  # noqa: E402
+
+# The candidate never overwrites the model that is currently deployed
+CANDIDATE = {
+    "PIPELINE_MODEL_PATH": "artifacts/candidate/random_forest.joblib",
+    "PIPELINE_GATE_REPORT": "artifacts/candidate/quality_gate.json",
+    "PIPELINE_RESULTS_PATH": "artifacts/candidate/random_forest_results.csv",
+}
+DRIFT_STATUS = PROJECT_DIR / "reports" / "drift" / "drift_status.json"
 
 
-PROJECT_DIR = "/mnt/c/Users/HP/Documents/traffic-flow-mlops"
-PYTHON = f"{PROJECT_DIR}/.venv-linux/bin/python"
+def log_failure(context):
+    logging.error(
+        "Task %s failed: %s", context["task_instance"].task_id, context.get("exception")
+    )
+
+
+def decide(params):
+    branch = choose_branch(DRIFT_STATUS, params["force_retrain"])
+    logging.info("Next task: %s", branch)
+    return branch
+
+
+def step(task_id, command, **kwargs):
+    return BashOperator(
+        task_id=task_id,
+        bash_command=command,
+        cwd=str(PROJECT_DIR),
+        append_env=True,
+        **kwargs,
+    )
 
 
 with DAG(
     dag_id="traffic_flow_ml_pipeline",
-    description="Automated traffic flow preprocessing and forecasting",
+    description="Scheduled validation, drift check and conditional retraining",
     start_date=datetime(2026, 11, 21),
-    schedule=None,
+    schedule="@daily",
     catchup=False,
+    max_active_runs=1,
+    default_args={
+        "retries": 2,
+        "retry_delay": timedelta(seconds=30),
+        "on_failure_callback": log_failure,
+    },
+    params={
+        "simulate_drift": Param(False, type="boolean"),
+        "force_retrain": Param(False, type="boolean"),
+        "sample_size": Param(150000, type="integer", minimum=100),
+    },
     tags=["traffic", "mlops", "forecasting"],
 ) as dag:
-
-    split_data = BashOperator(
-        task_id="split_dataset",
-        bash_command=f"cd {PROJECT_DIR} && {PYTHON} src/data/split_data.py",
+    ingest = step(
+        "ingest_data",
+        f"test -f data/raw/pems04.npz || {PYTHON} -m dvc pull -r dagshub-s3 data/raw/pems04.npz.dvc",
     )
-
-    normalize_data = BashOperator(
-        task_id="normalize_dataset",
-        bash_command=f"cd {PROJECT_DIR} && {PYTHON} src/data/normalize_data.py",
+    # Bad data will not fix itself, so validation is not retried
+    validate = step("validate_data", f"{PYTHON} -m src.data.validation", retries=0)
+    split = step("split_dataset", f"{PYTHON} src/data/split_data.py")
+    normalize = step("normalize_dataset", f"{PYTHON} src/data/normalize_data.py")
+    sequences = step("create_sequences", f"{PYTHON} src/data/create_sequences.py")
+    drift = step(
+        "detect_data_drift",
+        f"{DRIFT_PYTHON} -m src.monitoring.monitor"
+        "{% if params.simulate_drift %} --simulate{% endif %}",
     )
-
-    create_sequences = BashOperator(
-        task_id="create_sequences",
-        bash_command=f"cd {PROJECT_DIR} && {PYTHON} src/data/create_sequences.py",
+    branch = BranchPythonOperator(task_id="retraining_decision", python_callable=decide)
+    skip = EmptyOperator(task_id="skip_retraining")
+    train = step(
+        "train_candidate",
+        f"{PYTHON} src/models/random_forest.py",
+        env={**CANDIDATE, "TRAIN_SAMPLE_SIZE": "{{ params.sample_size }}"},
     )
+    # A failed quality gate stops the run, so the model is never registered
+    gate = step("quality_gate", f"{PYTHON} -m src.models.evaluate", env=CANDIDATE, retries=0)
+    register = step("register_model", f"{PYTHON} -m src.models.register", env=CANDIDATE)
 
-    train_random_forest = BashOperator(
-        task_id="train_random_forest",
-        bash_command=f"cd {PROJECT_DIR} && {PYTHON} src/models/random_forest.py",
-    )
-
-    detect_data_drift = BashOperator(
-        task_id="detect_data_drift",
-        bash_command=f"cd {PROJECT_DIR} && {PYTHON} src/monitoring/data_drift.py",
-    )
-
-    split_data >> normalize_data >> create_sequences >> train_random_forest
-
-    split_data >> detect_data_drift
+    ingest >> validate >> split >> normalize >> sequences >> drift >> branch
+    branch >> [train, skip]
+    train >> gate >> register

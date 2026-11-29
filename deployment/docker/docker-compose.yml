@@ -11,6 +11,21 @@ services:
       CAPACITY_THRESHOLD: ${CAPACITY_THRESHOLD:-500}
     restart: unless-stopped
 
+  # Publishes the latest Evidently result (reports/drift/drift_status.json)
+  drift-exporter:
+    image: traffic-api:v2
+    pull_policy: never   # built by the api service
+    command: ["python", "/app/drift_exporter.py"]
+    environment:
+      DRIFT_STATUS: /drift/drift_status.json
+    volumes:
+      - ../../src/monitoring/drift_exporter.py:/app/drift_exporter.py:ro
+      - ../../reports/drift:/drift:ro
+    healthcheck:
+      disable: true
+    depends_on: [api]
+    restart: unless-stopped
+
   prometheus:
     image: prom/prometheus:v3.5.0
     ports: ["127.0.0.1:9090:9090"]
