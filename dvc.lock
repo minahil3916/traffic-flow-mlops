@@ -1,0 +1,134 @@
+schema: '2.0'
+stages:
+  validate:
+    cmd: python -m src.data.validation
+    deps:
+    - path: configs/pipeline_config.yaml
+      hash: md5
+      md5: a9b796a0c9eed2d4cb133fb62f804b83
+      size: 693
+    - path: data/raw/pems04.npz
+      hash: md5
+      md5: 5238832691101da85fcac772a32051da
+      size: 32956284
+    - path: src/config.py
+      hash: md5
+      md5: 6f661f607a4a1e1a74d02a63d880dea3
+      size: 264
+    - path: src/data/validation.py
+      hash: md5
+      md5: dead3fa8632d02cb26b71ca2197e0f67
+      size: 1822
+    outs:
+    - path: reports/data_validation.json
+      hash: md5
+      md5: 256999e6a97dda8f145744c314b69ed2
+      size: 44
+  split:
+    cmd: python src/data/split_data.py
+    deps:
+    - path: data/raw/pems04.npz
+      hash: md5
+      md5: 5238832691101da85fcac772a32051da
+      size: 32956284
+    - path: reports/data_validation.json
+      hash: md5
+      md5: 256999e6a97dda8f145744c314b69ed2
+      size: 44
+    - path: src/data/split_data.py
+      hash: md5
+      md5: d51a5e5328ebc9c1af0aa2dca0a6e379
+      size: 1541
+    outs:
+    - path: data/processed/traffic_splits.npz
+      hash: md5
+      md5: b52499042ee8bb6cafaabd432756a699
+      size: 32959519
+  normalize:
+    cmd: python src/data/normalize_data.py
+    deps:
+    - path: data/processed/traffic_splits.npz
+      hash: md5
+      md5: b52499042ee8bb6cafaabd432756a699
+      size: 32959519
+    - path: src/data/normalize_data.py
+      hash: md5
+      md5: 4872f62f0ecd0712c686031bb0f361ae
+      size: 1936
+    outs:
+    - path: data/processed/traffic_splits_scaled.npz
+      hash: md5
+      md5: ff4386bccd466aae013f6595230ef4f4
+      size: 28625778
+  sequences:
+    cmd: python src/data/create_sequences.py
+    deps:
+    - path: data/processed/traffic_splits_scaled.npz
+      hash: md5
+      md5: ff4386bccd466aae013f6595230ef4f4
+      size: 28625778
+    - path: src/data/create_sequences.py
+      hash: md5
+      md5: d70ebad07daeceaa332f63c13d833063
+      size: 3255
+    outs:
+    - path: data/processed/traffic_sequences.npz
+      hash: md5
+      md5: b9ee1f2cea9efff2282d900b310c72c0
+      size: 351281678
+  train:
+    cmd: python src/models/random_forest.py
+    deps:
+    - path: data/processed/traffic_sequences.npz
+      hash: md5
+      md5: b9ee1f2cea9efff2282d900b310c72c0
+      size: 351281678
+    - path: data/processed/traffic_splits.npz
+      hash: md5
+      md5: b52499042ee8bb6cafaabd432756a699
+      size: 32959519
+    - path: src/models/random_forest.py
+      hash: md5
+      md5: 2349edfa55ab1b0f5fd1ae1810af85ce
+      size: 5606
+    outs:
+    - path: artifacts/random_forest.joblib
+      hash: md5
+      md5: 5105e9827bddee725a0aa12b66a4a7e3
+      size: 61753121
+  evaluate:
+    cmd: python -m src.models.evaluate
+    deps:
+    - path: artifacts/random_forest.joblib
+      hash: md5
+      md5: 5105e9827bddee725a0aa12b66a4a7e3
+      size: 61753121
+    - path: configs/pipeline_config.yaml
+      hash: md5
+      md5: a9b796a0c9eed2d4cb133fb62f804b83
+      size: 693
+    - path: data/processed/traffic_sequences.npz
+      hash: md5
+      md5: b9ee1f2cea9efff2282d900b310c72c0
+      size: 351281678
+    - path: data/processed/traffic_splits.npz
+      hash: md5
+      md5: b52499042ee8bb6cafaabd432756a699
+      size: 32959519
+    - path: src/models/baseline_model.py
+      hash: md5
+      md5: afbdf722a7aa80d3f50d0fcee0dc4dd1
+      size: 1951
+    - path: src/models/evaluate.py
+      hash: md5
+      md5: 7a6655a82fd7c2938a53781898c39257
+      size: 1968
+    - path: src/models/random_forest.py
+      hash: md5
+      md5: 2349edfa55ab1b0f5fd1ae1810af85ce
+      size: 5606
+    outs:
+    - path: reports/quality_gate.json
+      hash: md5
+      md5: fd8b362ba320f7065626596e2822148a
+      size: 284

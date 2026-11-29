@@ -1,0 +1,12 @@
+{
+  "model_version": "7dd397ca362b",
+  "test_mae": 22.074634482685212,
+  "test_rmse": 34.70402137129389,
+  "persistence_test_mae": 25.46960620695932,
+  "checks": {
+    "below_max_mae": true,
+    "beats_persistence": true,
+    "no_regression_vs_deployed": true
+  },
+  "passed": true
+}
