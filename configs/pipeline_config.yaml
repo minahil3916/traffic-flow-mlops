@@ -1,0 +1,25 @@
+paths:
+  raw_data: data/raw/pems04.npz
+  splits: data/processed/traffic_splits.npz
+  sequences: data/processed/traffic_sequences.npz
+  model: artifacts/random_forest.joblib
+  gate_report: reports/quality_gate.json
+  validation_report: reports/data_validation.json
+
+# Accepted ranges for raw readings
+validation:
+  sensors: 307
+  min_time_steps: 2016   # one week of 5-minute readings
+  flow: [0, 2000]
+  occupancy: [0, 1]
+  speed: [0, 150]
+
+quality_gate:
+  max_test_mae: 23.5
+  min_improvement_over_persistence_pct: 5.0
+  deployed_test_mae: 22.0746   # model currently in production
+  max_regression_pct: 2.0
+
+mlflow:
+  experiment: Traffic Flow Forecasting
+  registered_model: traffic-flow-rf
