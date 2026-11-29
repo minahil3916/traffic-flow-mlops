@@ -1,3 +1,4 @@
+import os
 import mlflow
 import mlflow.sklearn
 import numpy as np
@@ -72,7 +73,7 @@ def evaluate_model(model, X, y, flow_mean, flow_std):
 def run_random_forest():
 
     # Configure MLflow
-    mlflow.set_tracking_uri("http://127.0.0.1:5000")
+    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"))
     mlflow.set_experiment("Traffic Flow Forecasting")
 
     # Load generated sequences

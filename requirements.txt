@@ -8,3 +8,5 @@ mlflow
 evidently
 pyarrow
 pytest
+pandera
+pyyaml
