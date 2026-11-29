@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic-api
+  namespace: traffic
+  labels: {app: traffic-api}
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: traffic-api}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0   # never remove a pod before its replacement is ready
+      maxSurge: 1
+  template:
+    metadata:
+      labels: {app: traffic-api}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: traffic-api}
+      containers:
+        - name: api
+          image: traffic-api:k8s
+          imagePullPolicy: Never   # loaded into the cluster with "kind load"
+          ports:
+            - {name: http, containerPort: 8000}
+          envFrom:
+            - configMapRef: {name: traffic-api-config}
+          resources:
+            requests: {cpu: 100m, memory: 300Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          # Gives the model time to load before the other probes start
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          # Not ready: the Service stops sending traffic to this pod
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          # Not alive: Kubernetes restarts the container
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              # Keep serving while the pod is removed from the Service
+              exec: {command: ["sleep", "5"]}

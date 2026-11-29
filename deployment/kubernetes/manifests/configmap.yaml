@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: traffic-api-config
+  namespace: traffic
+data:
+  CAPACITY_THRESHOLD: "500"
