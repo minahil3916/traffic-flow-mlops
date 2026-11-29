@@ -25,3 +25,10 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: 95th percentile prediction latency is above 2 seconds
+
+      - alert: DataDriftDetected
+        expr: traffic_data_drift_detected == 1
+        for: 30s
+        labels: {severity: warning}
+        annotations:
+          summary: Incoming traffic data differs from the training data

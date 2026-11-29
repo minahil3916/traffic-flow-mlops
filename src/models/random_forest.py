@@ -89,7 +89,8 @@ def run_random_forest():
     y_test = sequences["y_test"]
 
     # Prepare training samples
-    X_sample, y_sample = prepare_training_data(X_train, y_train)
+    sample_size = int(os.getenv("TRAIN_SAMPLE_SIZE", "150000"))
+    X_sample, y_sample = prepare_training_data(X_train, y_train, sample_size)
 
     print("\nTraining samples:", X_sample.shape)
     print("Target samples:", y_sample.shape)
@@ -119,7 +120,7 @@ def run_random_forest():
             "n_estimators": 100,
             "max_depth": 15,
             "min_samples_leaf": 5,
-            "sample_size": 150000,
+            "sample_size": sample_size,
             "lookback": 12,
             "forecast_horizon": 3
         })
@@ -160,12 +161,12 @@ def run_random_forest():
         })
 
         # Save trained model locally
-        model_dir = Path("artifacts")
-        model_dir.mkdir(parents=True, exist_ok=True)
+        model_path = Path(os.getenv("PIPELINE_MODEL_PATH", "artifacts/random_forest.joblib"))
+        model_path.parent.mkdir(parents=True, exist_ok=True)
 
-        joblib.dump(model, model_dir / "random_forest.joblib")
+        joblib.dump(model, model_path)
 
-        print("\nModel saved to artifacts/random_forest.joblib")
+        print(f"\nModel saved to {model_path}")
 
         # Log model in MLflow
         mlflow.sklearn.log_model(
@@ -181,17 +182,15 @@ def run_random_forest():
             "RMSE": [val_rmse, test_rmse]
         })
 
-        Path("reports").mkdir(exist_ok=True)
+        results_path = Path(os.getenv("PIPELINE_RESULTS_PATH", "reports/random_forest_results.csv"))
+        results_path.parent.mkdir(parents=True, exist_ok=True)
 
-        results.to_csv(
-            "reports/random_forest_results.csv",
-            index=False
-        )
+        results.to_csv(results_path, index=False)
 
         # Save results as an MLflow artifact
-        mlflow.log_artifact("reports/random_forest_results.csv")
+        mlflow.log_artifact(str(results_path))
 
-        print("\nResults saved to reports/random_forest_results.csv")
+        print(f"\nResults saved to {results_path}")
         print("Experiment logged successfully in MLflow!")
 
 

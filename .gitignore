@@ -46,3 +46,7 @@ feature_store/data/
 feature_store/registry.db
 feature_store/registry.db-shm
 feature_store/registry.db-wal
+
+# Generated drift reports
+reports/drift/*
+!reports/drift/.gitkeep
