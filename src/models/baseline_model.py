@@ -1,7 +1,8 @@
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
-from pathlib import Path
 
 
 def evaluate_baseline(X, y, flow_mean, flow_std):

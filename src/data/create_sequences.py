@@ -1,6 +1,8 @@
 
-import numpy as np
 from pathlib import Path
+
+import numpy as np
+
 
 def create_sequences(data, lookback=12, horizon=3):
     """

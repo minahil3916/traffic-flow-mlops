@@ -24,6 +24,7 @@ def validate_data() -> int:
     os.chdir(app)
     sys.path.insert(0, app)
     import numpy as np
+
     from src.config import load_config
     from src.data.validation import validate_array
 
@@ -63,6 +64,7 @@ def train_model(
     import joblib
     import numpy as np
     from sklearn.ensemble import RandomForestRegressor
+
     from src.models.random_forest import prepare_training_data
 
     data = np.load(sequences.path)
@@ -90,6 +92,7 @@ def quality_gate(
     sys.path.insert(0, app)
     import joblib
     import numpy as np
+
     from src.config import load_config
     from src.models.baseline_model import evaluate_baseline
     from src.models.evaluate import check_gate

@@ -2,10 +2,7 @@
 import numpy as np
 from sklearn.ensemble import RandomForestRegressor
 
-from src.models.random_forest import (
-    prepare_training_data,
-    evaluate_model
-)
+from src.models.random_forest import evaluate_model, prepare_training_data
 
 
 def test_prepare_training_data():

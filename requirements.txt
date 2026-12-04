@@ -10,3 +10,4 @@ pyarrow
 pytest
 pandera
 pyyaml
+feast

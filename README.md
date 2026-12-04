@@ -1,167 +1,78 @@
-# Traffic Flow Forecasting and Congestion Prediction – MLOps
+# Traffic Flow Forecasting and Congestion Prediction (MLOps)
 
-An end-to-end MLOps project for traffic flow forecasting and congestion prediction using the **PEMS04 traffic dataset**.
+Forecasts traffic flow 15 minutes ahead for 307 road sensors (PEMS04) and raises an alert when predicted flow exceeds a capacity threshold. The project covers the full MLOps lifecycle: versioned data, tracked experiments, a quality gate, orchestrated retraining, a containerised API, AWS deployment with rollback, Kubernetes, and monitoring.
 
-## 1. Project Overview
+**Repository:** https://github.com/minahil3916/traffic-flow-mlops  |  **DagsHub:** https://dagshub.com/minahil3916/traffic-flow-mlops
 
-This project aims to develop a machine learning pipeline that predicts traffic flow using historical traffic measurements and applies MLOps practices to automate data processing, model training, experiment tracking, feature management, and data drift monitoring.
+Full report, architecture diagram, risks, security and cost: [`docs/REPORT.md`](docs/REPORT.md). Step-by-step commands: [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 
-The project follows an end-to-end machine learning lifecycle, from dataset acquisition to model evaluation and pipeline orchestration.
+## Data and model
 
-## 2. Dataset
-
-**Dataset:** PEMS04
-
-- 307 traffic sensors
-- 16,992 time steps
-- 5-minute sampling intervals
-- 3 features: Flow, Occupancy, and Speed
-- Approximately 59 days of traffic observations
-
-The dataset is stored and versioned using DVC, with DagsHub configured as the remote storage.
-
-## 3. Technology Stack
-
-| Component | Technology |
+| Item | Value |
 |---|---|
-| Programming Language | Python |
-| Data Processing | NumPy, Pandas |
-| Machine Learning | Scikit-learn |
-| Experiment Tracking | MLflow |
-| Data Version Control | DVC |
-| Remote Data Storage | DagsHub |
-| Feature Store | Feast |
-| Workflow Orchestration | Apache Airflow |
-| Drift Monitoring | Evidently AI |
-| Automated Testing | Pytest |
-| CI/CD | GitHub Actions |
-
-## 4. Project Pipeline
-
-The current pipeline consists of the following stages:
-
-1. **Data Acquisition and Validation:** Download and inspect the PEMS04 dataset.
-2. **Exploratory Data Analysis:** Analyze traffic distributions, sensor-level patterns, temporal dependencies, and feature correlations.
-3. **Preprocessing:** Split data chronologically into training, validation, and testing sets.
-4. **Normalization:** Calculate normalization statistics from training data and apply them to all splits.
-5. **Sequence Generation:** Generate historical input sequences for traffic flow forecasting.
-6. **Model Training:** Train and evaluate a Random Forest regression model.
-7. **Experiment Tracking:** Record model parameters, metrics, and artifacts using MLflow.
-8. **Feature Management:** Use Feast to register and retrieve traffic features.
-9. **Drift Monitoring:** Compare training and testing data distributions using Evidently AI.
-10. **Workflow Orchestration:** Automate preprocessing, training, and drift detection using Apache Airflow.
-11. **Automated Testing:** Validate preprocessing and model functionality using Pytest.
-12. **Continuous Integration:** Run automated tests through GitHub Actions.
-
-## 5. Model Results
-
-The Random Forest model is evaluated against a persistence baseline.
+| Dataset | PEMS04: 307 sensors, 16,992 steps at 5 minutes, features flow, occupancy, speed (about 59 days) |
+| Split | Chronological train / validation / test |
+| Input | Last 12 steps (1 hour) of flow, occupancy and speed per sensor |
+| Output | Flow per sensor 15 minutes ahead |
+| Model | Random Forest, compared with a persistence baseline |
 
 | Model | Validation MAE | Test MAE | Test RMSE |
 |---|---:|---:|---:|
-| Persistence Baseline | 24.58 | 25.47 | 40.15 |
-| Random Forest | 21.27 | 22.07 | 34.70 |
+| Persistence baseline | 24.58 | 25.47 | 40.15 |
+| Random Forest (deployed, version `7dd397ca362b`) | 21.27 | 22.07 | 34.70 |
 
-The Random Forest model improves test MAE by approximately 13.3% compared with the persistence baseline.
-
-## 6. Data Drift Monitoring
-
-Evidently AI is used to compare the training and testing data distributions.
-
-Two experiments are included:
-
-- Actual dataset comparison to assess distribution changes.
-- Artificial drift experiment to verify that the monitoring system detects deliberately introduced changes.
-
-The generated HTML reports are saved in the `reports/` directory.
-
-## 7. Automated Testing and CI
-
-Pytest is used to test:
-
-- Training sequence generation.
-- Evaluation sequence generation.
-- Sequence target correctness.
-- Model training data preparation.
-- Random Forest predictions.
-- Model evaluation metrics.
-
-GitHub Actions automatically executes the test suite on pushes to the `main` branch and pull requests targeting `main`.
-
-## 8. Repository Structure
+## Architecture
 
 ```text
-traffic-flow-mlops/
-│
-├── airflow/
-│   └── dags/
-├── configs/
-├── data/
-│   ├── raw/
-│   ├── interim/
-│   └── processed/
-├── feature_store/
-├── kubeflow/
-├── notebooks/
-├── reports/
-│   └── figures/
-├── src/
-│   ├── data/
-│   ├── features/
-│   ├── models/
-│   ├── pipelines/
-│   └── monitoring/
-├── tests/
-├── artifacts/
-├── deployment/
-│   ├── docker/
-│   └── kubernetes/
-├── .github/
-│   └── workflows/
-├── .dvc/
-├── .dvcignore
-├── .gitignore
-└── README.md
+ DVC + DagsHub (data)        Airflow (daily)                       MLflow (runs, registry)
+        |                         |                                      ^
+        v                         v                                      |
+   validate (Pandera) -> split -> normalize -> sequences -> drift (Evidently)
+                                                              |
+                                          drift or forced?  --+-- no -> skip
+                                                              | yes
+                                         train candidate (local, or Kubeflow pipeline)
+                                                              |
+                                              quality gate (evaluate.py)
+                                               fail -> stop       pass -> register (alias "approved")
+                                                                          |
+ GitHub Actions: Ruff, pip-audit, tests -> deploy.yml (checks gate report, builds, pushes to ECR)
+                                                                          |
+                          AWS: S3 (model) -> ECR (image) -> EC2 (Flask API, port 8000) -> CloudWatch
+                          Local: Docker Compose (API, Prometheus, Grafana, drift exporter), Kubernetes (kind)
 ```
 
-## 9. Running the Tests
+## Components
 
-Install the required dependencies in your Python environment, then execute:
+| Area | Where |
+|---|---|
+| Data validation (Pandera) | `src/data/validation.py` |
+| Preprocessing, training, tuning | `src/data/`, `src/models/random_forest.py`, `src/models/tune.py` |
+| Quality gate | `src/models/evaluate.py`, thresholds in `configs/pipeline_config.yaml` |
+| Model registry | `src/models/register.py` (model `traffic-flow-rf`, alias `approved`) |
+| DVC pipeline | `dvc.yaml`, `dvc.lock` |
+| Feature store (Feast) and skew check | `feature_store/`, `src/features/skew_check.py` |
+| Orchestration | `airflow/dags/traffic_pipeline.py` |
+| Kubeflow pipeline | `kubeflow/` |
+| Drift monitoring | `src/monitoring/monitor.py`, `drift_exporter.py` |
+| Flask API | `deployment/flask_api/` (`/health`, `/model-info`, `/predict`, `/metrics`) |
+| BentoML | `deployment/bento/` |
+| Docker, Prometheus, Grafana | `deployment/docker/`, `deployment/monitoring/` |
+| Kubernetes | `deployment/kubernetes/`, `scripts/k8s_*.sh` |
+| AWS deployment and rollback | `.github/workflows/deploy.yml`, `deployment/aws/` |
+| Tests and CI | `tests/`, `.github/workflows/ci.yaml` |
+| Security scans | `scripts/scan_security.sh` |
+
+## Quick start
 
 ```bash
-python -m pytest tests/ -v
+pip install -r requirements.txt dvc-s3 flask prometheus-client bentoml==1.4.40
+python -m pytest tests/ -q
 ```
 
-## 10. Experiment Tracking
+Reproducing the pipeline needs the raw data from DagsHub and a running MLflow server. See the runbook. Never run `dvc repro` on the machine that holds the deployed model without checking the model version first, because it retrains and overwrites `artifacts/random_forest.joblib`.
 
-Start the MLflow tracking server:
+## Team
 
-```bash
-mlflow server --host 127.0.0.1 --port 5000
-```
-
-Open the MLflow dashboard:
-
-http://127.0.0.1:5000
-
-## 11. Workflow Orchestration
-
-The Airflow DAG is named:
-
-`traffic_flow_ml_pipeline`
-
-It orchestrates preprocessing, sequence generation, model training, and data drift detection.
-
-The Airflow dashboard can be accessed locally at:
-
-http://localhost:8080
-
-## 12. Team
-
-**Project:** Traffic Flow Forecasting and Congestion Prediction using MLOps
-
-This project is developed collaboratively, with responsibilities divided across machine learning, MLOps infrastructure, deployment, and monitoring.
-
----
-
-*This README describes the implemented project components. Additional deployment and integration components will be documented as they are completed.*
+Minahil: data, ML code, experiment tracking, feature store, Airflow, tests, original CI.
+Urwa: serving, Docker, AWS, Kubernetes, monitoring, security, and the pipeline additions (validation, quality gate, tuning, registry, DVC pipeline, Kubeflow). Exact contributions are in the report.
