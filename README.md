@@ -71,8 +71,3 @@ python -m pytest tests/ -q
 ```
 
 Reproducing the pipeline needs the raw data from DagsHub and a running MLflow server. See the runbook. Never run `dvc repro` on the machine that holds the deployed model without checking the model version first, because it retrains and overwrites `artifacts/random_forest.joblib`.
-
-## Team
-
-Minahil: data, ML code, experiment tracking, feature store, Airflow, tests, original CI.
-Urwa: serving, Docker, AWS, Kubernetes, monitoring, security, and the pipeline additions (validation, quality gate, tuning, registry, DVC pipeline, Kubeflow). Exact contributions are in the report.
