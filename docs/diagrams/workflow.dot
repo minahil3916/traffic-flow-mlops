@@ -1,0 +1,37 @@
+digraph W {
+  rankdir=TB; fontname="Helvetica"; nodesep=0.35; ranksep=0.4;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, color="#4B5563"];
+  edge [fontname="Helvetica", fontsize=9, color="#4B5563"];
+  auto [shape=plaintext, style="", label=<<table border="0" cellborder="1" cellspacing="0"><tr><td bgcolor="#D1FAE5">Automated step</td><td bgcolor="#FDE68A">Gate / decision</td><td bgcolor="#FECACA">Manual step</td></tr></table>>];
+
+  a1 [label="1. Developer pushes code / opens pull request", fillcolor="#FECACA"];
+  a2 [label="2. GitHub Actions: Ruff, pip-audit, pytest", fillcolor="#D1FAE5"];
+  g1 [label="Tests pass?", shape=diamond, fillcolor="#FDE68A"];
+  stop1 [label="Workflow blocked", fillcolor="#FCA5A5"];
+  b1 [label="3. Airflow (daily): ingest + Pandera validation", fillcolor="#D1FAE5"];
+  g2 [label="Data valid?", shape=diamond, fillcolor="#FDE68A"];
+  stop2 [label="Pipeline stops\n(no retries)", fillcolor="#FCA5A5"];
+  b2 [label="4. Evidently drift check + split, normalize, sequences", fillcolor="#D1FAE5"];
+  g3 [label="Drift or forced retrain?", shape=diamond, fillcolor="#FDE68A"];
+  skip [label="Skip retraining", fillcolor="#E5E7EB"];
+  b3 [label="5. Train candidate\n(local or Kubeflow pipeline)\nlogged to MLflow", fillcolor="#D1FAE5"];
+  g4 [label="6. Quality gate\nMAE limit, beats baseline,\nno regression vs deployed", shape=diamond, fillcolor="#FDE68A"];
+  rej [label="Reject candidate\n(not registered)", fillcolor="#FCA5A5"];
+  reg [label="7. Register model\nalias: approved", fillcolor="#D1FAE5"];
+  m1 [label="8. Approve and run deploy.yml\n(manual trigger or merge)", fillcolor="#FECACA"];
+  g5 [label="Gate report in S3 passed?", shape=diamond, fillcolor="#FDE68A"];
+  stop3 [label="Deployment refused", fillcolor="#FCA5A5"];
+  d1 [label="9. Build image, push to ECR,\ndeploy to EC2 via SSM", fillcolor="#D1FAE5"];
+  hc [label="Health check", shape=diamond, fillcolor="#FDE68A"];
+  rb [label="Automatic rollback to\nprevious container", fillcolor="#FCA5A5"];
+  mon [label="10. Monitor: Prometheus, Grafana,\nCloudWatch, DataDriftDetected alert", fillcolor="#D1FAE5"];
+
+  auto -> a1 [style=invis];
+  a1 -> a2 -> g1; g1 -> stop1 [label="no"]; g1 -> b1 [label="yes"];
+  b1 -> g2; g2 -> stop2 [label="no"]; g2 -> b2 [label="yes"];
+  b2 -> g3; g3 -> skip [label="no"]; g3 -> b3 [label="yes"];
+  b3 -> g4; g4 -> rej [label="fail"]; g4 -> reg [label="pass"];
+  reg -> m1 -> g5; g5 -> stop3 [label="no"]; g5 -> d1 [label="yes"];
+  d1 -> hc; hc -> rb [label="fails"]; hc -> mon [label="ok"];
+  mon -> b1 [label="next scheduled run", style=dashed, constraint=false];
+}
