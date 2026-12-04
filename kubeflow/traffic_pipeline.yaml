@@ -1,0 +1,445 @@
+# PIPELINE DEFINITION
+# Name: traffic-flow-training
+# Inputs:
+#    n_estimators: int [Default: 100.0]
+#    sample_size: int [Default: 150000.0]
+components:
+  comp-condition-2:
+    dag:
+      tasks:
+        publish-model:
+          cachingOptions:
+            enableCache: true
+          componentRef:
+            name: comp-publish-model
+          inputs:
+            artifacts:
+              model:
+                componentInputArtifact: pipelinechannel--train-model-model
+          taskInfo:
+            name: publish-model
+    inputDefinitions:
+      artifacts:
+        pipelinechannel--train-model-model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        pipelinechannel--quality-gate-Output:
+          parameterType: BOOLEAN
+  comp-condition-3:
+    dag:
+      tasks:
+        reject-model:
+          cachingOptions:
+            enableCache: true
+          componentRef:
+            name: comp-reject-model
+          taskInfo:
+            name: reject-model
+    inputDefinitions:
+      parameters:
+        pipelinechannel--quality-gate-Output:
+          parameterType: BOOLEAN
+  comp-condition-branches-1:
+    dag:
+      tasks:
+        condition-2:
+          componentRef:
+            name: comp-condition-2
+          inputs:
+            artifacts:
+              pipelinechannel--train-model-model:
+                componentInputArtifact: pipelinechannel--train-model-model
+            parameters:
+              pipelinechannel--quality-gate-Output:
+                componentInputParameter: pipelinechannel--quality-gate-Output
+          taskInfo:
+            name: gate-passed
+          triggerPolicy:
+            condition: inputs.parameter_values['pipelinechannel--quality-gate-Output']
+              == true
+        condition-3:
+          componentRef:
+            name: comp-condition-3
+          inputs:
+            parameters:
+              pipelinechannel--quality-gate-Output:
+                componentInputParameter: pipelinechannel--quality-gate-Output
+          taskInfo:
+            name: gate-failed
+          triggerPolicy:
+            condition: '!(inputs.parameter_values[''pipelinechannel--quality-gate-Output'']
+              == true)'
+    inputDefinitions:
+      artifacts:
+        pipelinechannel--train-model-model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        pipelinechannel--quality-gate-Output:
+          parameterType: BOOLEAN
+  comp-preprocess:
+    executorLabel: exec-preprocess
+    inputDefinitions:
+      parameters:
+        rows:
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      artifacts:
+        sequences:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        splits:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-publish-model:
+    executorLabel: exec-publish-model
+    inputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        approved:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+  comp-quality-gate:
+    executorLabel: exec-quality-gate
+    inputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        sequences:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        splits:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+    outputDefinitions:
+      artifacts:
+        metrics:
+          artifactType:
+            schemaTitle: system.Metrics
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: BOOLEAN
+  comp-reject-model:
+    executorLabel: exec-reject-model
+  comp-train-model:
+    executorLabel: exec-train-model
+    inputDefinitions:
+      artifacts:
+        sequences:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        n_estimators:
+          parameterType: NUMBER_INTEGER
+        sample_size:
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+  comp-validate-data:
+    executorLabel: exec-validate-data
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: NUMBER_INTEGER
+deploymentSpec:
+  executors:
+    exec-preprocess:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - preprocess
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef preprocess(rows: int, splits: Output[Dataset], sequences: Output[Dataset]):\n\
+          \    import os\n    import runpy\n    import shutil\n    import sys\n\n\
+          \    app = os.getenv(\"APP_DIR\", \"/app\")\n    os.chdir(app)\n    sys.path.insert(0,\
+          \ app)\n    print(f\"Preprocessing {rows:,} validated readings\")\n    for\
+          \ script in (\"split_data\", \"normalize_data\", \"create_sequences\"):\n\
+          \        runpy.run_path(f\"src/data/{script}.py\", run_name=\"__main__\"\
+          )\n    shutil.copy(\"data/processed/traffic_splits.npz\", splits.path)\n\
+          \    shutil.copy(\"data/processed/traffic_sequences.npz\", sequences.path)\n\
+          \n"
+        image: traffic-ml:v1
+    exec-publish-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - publish_model
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef publish_model(model: Input[Model], approved: Output[Model]):\n\
+          \    \"\"\"Runs only for a model that passed the gate.\"\"\"\n    import\
+          \ hashlib\n    import shutil\n\n    shutil.copy(model.path, approved.path)\n\
+          \    with open(approved.path, \"rb\") as handle:\n        version = hashlib.sha256(handle.read()).hexdigest()[:12]\n\
+          \    approved.metadata.update(status=\"approved\", model_version=version)\n\
+          \    print(f\"Published approved model {version}\")\n\n"
+        image: traffic-ml:v1
+    exec-quality-gate:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - quality_gate
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef quality_gate(\n    splits: Input[Dataset], sequences: Input[Dataset],\
+          \ model: Input[Model],\n    metrics: Output[Metrics],\n) -> bool:\n    import\
+          \ os\n    import sys\n\n    app = os.getenv(\"APP_DIR\", \"/app\")\n   \
+          \ os.chdir(app)\n    sys.path.insert(0, app)\n    import joblib\n    import\
+          \ numpy as np\n    from src.config import load_config\n    from src.models.baseline_model\
+          \ import evaluate_baseline\n    from src.models.evaluate import check_gate\n\
+          \    from src.models.random_forest import evaluate_model\n\n    data = np.load(sequences.path)\n\
+          \    train = np.load(splits.path)[\"train\"]\n    mean, std = train[:, :,\
+          \ 0].mean(), train[:, :, 0].std()\n    X, y = data[\"X_test\"], data[\"\
+          y_test\"]\n    mae, rmse = evaluate_model(joblib.load(model.path), X, y,\
+          \ mean, std)\n    baseline_mae, _ = evaluate_baseline(X, y, mean, std)\n\
+          \    checks = check_gate(mae, baseline_mae, load_config()[\"quality_gate\"\
+          ])\n    for name, value in [(\"test_mae\", mae), (\"test_rmse\", rmse),\
+          \ (\"persistence_mae\", baseline_mae)]:\n        metrics.log_metric(name,\
+          \ float(value))\n    print(f\"test MAE {mae:.4f}, persistence MAE {baseline_mae:.4f},\
+          \ checks {checks}\")\n    return all(checks.values())\n\n"
+        image: traffic-ml:v1
+    exec-reject-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - reject_model
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef reject_model():\n    print(\"Quality gate failed: the model was\
+          \ NOT published\")\n\n"
+        image: traffic-ml:v1
+    exec-train-model:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train_model
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train_model(\n    sequences: Input[Dataset], model: Output[Model],\
+          \ sample_size: int, n_estimators: int\n):\n    import os\n    import sys\n\
+          \n    app = os.getenv(\"APP_DIR\", \"/app\")\n    os.chdir(app)\n    sys.path.insert(0,\
+          \ app)\n    import joblib\n    import numpy as np\n    from sklearn.ensemble\
+          \ import RandomForestRegressor\n    from src.models.random_forest import\
+          \ prepare_training_data\n\n    data = np.load(sequences.path)\n    X, y\
+          \ = prepare_training_data(data[\"X_train\"], data[\"y_train\"], sample_size)\n\
+          \    forest = RandomForestRegressor(\n        n_estimators=n_estimators,\
+          \ max_depth=15, min_samples_leaf=5,\n        random_state=42, n_jobs=-1,\n\
+          \    )\n    forest.fit(X, y)\n    joblib.dump(forest, model.path)\n    model.metadata.update(sample_size=sample_size,\
+          \ n_estimators=n_estimators)\n    print(f\"Trained on {len(X):,} examples\"\
+          )\n\n"
+        image: traffic-ml:v1
+    exec-validate-data:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - validate_data
+        command:
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef validate_data() -> int:\n    import os\n    import sys\n\n  \
+          \  app = os.getenv(\"APP_DIR\", \"/app\")\n    os.chdir(app)\n    sys.path.insert(0,\
+          \ app)\n    import numpy as np\n    from src.config import load_config\n\
+          \    from src.data.validation import validate_array\n\n    config = load_config()\n\
+          \    rows = validate_array(np.load(config[\"paths\"][\"raw_data\"])[\"data\"\
+          ], config[\"validation\"])\n    print(f\"Data validation passed: {rows:,}\
+          \ readings\")\n    return rows\n\n"
+        image: traffic-ml:v1
+pipelineInfo:
+  name: traffic-flow-training
+root:
+  dag:
+    tasks:
+      condition-branches-1:
+        componentRef:
+          name: comp-condition-branches-1
+        dependentTasks:
+        - quality-gate
+        - train-model
+        inputs:
+          artifacts:
+            pipelinechannel--train-model-model:
+              taskOutputArtifact:
+                outputArtifactKey: model
+                producerTask: train-model
+          parameters:
+            pipelinechannel--quality-gate-Output:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: quality-gate
+        taskInfo:
+          name: condition-branches-1
+      preprocess:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-preprocess
+        dependentTasks:
+        - validate-data
+        inputs:
+          parameters:
+            rows:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: validate-data
+        taskInfo:
+          name: preprocess
+      quality-gate:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-quality-gate
+        dependentTasks:
+        - preprocess
+        - train-model
+        inputs:
+          artifacts:
+            model:
+              taskOutputArtifact:
+                outputArtifactKey: model
+                producerTask: train-model
+            sequences:
+              taskOutputArtifact:
+                outputArtifactKey: sequences
+                producerTask: preprocess
+            splits:
+              taskOutputArtifact:
+                outputArtifactKey: splits
+                producerTask: preprocess
+        taskInfo:
+          name: quality-gate
+      train-model:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train-model
+        dependentTasks:
+        - preprocess
+        inputs:
+          artifacts:
+            sequences:
+              taskOutputArtifact:
+                outputArtifactKey: sequences
+                producerTask: preprocess
+          parameters:
+            n_estimators:
+              componentInputParameter: n_estimators
+            sample_size:
+              componentInputParameter: sample_size
+        retryPolicy:
+          backoffDuration: 30s
+          backoffFactor: 2.0
+          backoffMaxDuration: 3600s
+          maxRetryCount: 2
+        taskInfo:
+          name: train-model
+      validate-data:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-validate-data
+        taskInfo:
+          name: validate-data
+  inputDefinitions:
+    parameters:
+      n_estimators:
+        defaultValue: 100.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      sample_size:
+        defaultValue: 150000.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.18.2

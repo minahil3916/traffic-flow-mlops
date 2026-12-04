@@ -14,9 +14,10 @@ PROJECT_DIR = Path(os.getenv("PROJECT_DIR", Path(__file__).resolve().parents[2])
 # Airflow and Evidently run in their own environments, separate from the model code
 PYTHON = os.getenv("PROJECT_PYTHON", "python")
 DRIFT_PYTHON = os.getenv("DRIFT_PYTHON", PYTHON)
+KFP_PYTHON = os.getenv("KFP_PYTHON", PYTHON)
 
 sys.path.append(str(PROJECT_DIR))
-from src.monitoring.decision import choose_branch  # noqa: E402
+from src.monitoring.decision import TRAIN, choose_branch  # noqa: E402
 
 # The candidate never overwrites the model that is currently deployed
 CANDIDATE = {
@@ -35,6 +36,8 @@ def log_failure(context):
 
 def decide(params):
     branch = choose_branch(DRIFT_STATUS, params["force_retrain"])
+    if branch == TRAIN and params["engine"] == "kubeflow":
+        branch = "trigger_kubeflow"
     logging.info("Next task: %s", branch)
     return branch
 
@@ -65,6 +68,8 @@ with DAG(
         "simulate_drift": Param(False, type="boolean"),
         "force_retrain": Param(False, type="boolean"),
         "sample_size": Param(150000, type="integer", minimum=100),
+        # Where retraining runs: in this Airflow machine, or as a Kubeflow pipeline
+        "engine": Param("local", type="string", enum=["local", "kubeflow"]),
     },
     tags=["traffic", "mlops", "forecasting"],
 ) as dag:
@@ -93,6 +98,12 @@ with DAG(
     gate = step("quality_gate", f"{PYTHON} -m src.models.evaluate", env=CANDIDATE, retries=0)
     register = step("register_model", f"{PYTHON} -m src.models.register", env=CANDIDATE)
 
+    kubeflow = step(
+        "trigger_kubeflow",
+        f"{KFP_PYTHON} kubeflow/run_pipeline.py --wait --sample-size {{{{ params.sample_size }}}}",
+        retries=1,
+    )
+
     ingest >> validate >> split >> normalize >> sequences >> drift >> branch
-    branch >> [train, skip]
+    branch >> [train, kubeflow, skip]
     train >> gate >> register

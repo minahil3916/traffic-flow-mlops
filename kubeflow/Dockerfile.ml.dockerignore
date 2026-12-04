@@ -1,0 +1,7 @@
+# Send only what the pipeline image needs
+*
+!kubeflow/requirements.txt
+!src
+!configs
+!data/raw/pems04.npz
+**/__pycache__
