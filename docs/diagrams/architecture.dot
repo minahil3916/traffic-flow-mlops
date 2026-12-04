@@ -1,0 +1,46 @@
+digraph G {
+  rankdir=LR; compound=true; fontname="Helvetica"; nodesep=0.3; ranksep=0.6;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, fillcolor="#FFFFFF", color="#4B5563"];
+  edge [fontname="Helvetica", fontsize=9, color="#4B5563"];
+
+  subgraph cluster_data { label="Data and versioning"; style="rounded,filled"; fillcolor="#EEF2FF"; color="#6366F1";
+    raw [label="PEMS04 raw data\n(307 sensors)"]; dvc [label="DVC pipeline\n(dvc.yaml)"]; dags [label="DagsHub\nDVC remote + MLflow UI"]; feast [label="Feast feature store\n(offline / online)"];
+    raw -> dvc -> dags; dvc -> feast [style=dashed];
+  }
+
+  subgraph cluster_orch { label="Orchestration"; style="rounded,filled"; fillcolor="#ECFDF5"; color="#10B981";
+    af [label="Airflow DAG (daily)\nvalidate, drift check,\nretrain decision"];
+    kf [label="Kubeflow Pipeline (kind)\npreprocess, train,\nquality gate"];
+    af -> kf [label="trigger"];
+  }
+
+  subgraph cluster_track { label="Tracking and registry"; style="rounded,filled"; fillcolor="#FFF7ED"; color="#F59E0B";
+    mlf [label="MLflow\nruns + registry\n(alias: approved)"]; gate [label="Quality gate\nevaluate.py\nquality_gate.json", fillcolor="#FEF3C7"];
+  }
+
+  subgraph cluster_ci { label="CI/CD (GitHub Actions)"; style="rounded,filled"; fillcolor="#F5F3FF"; color="#8B5CF6";
+    gh [label="GitHub repo\n(PR + push)"]; ci [label="Ruff, pip-audit,\npytest"]; dep [label="deploy.yml\ngate check, build,\npush, deploy"];
+    gh -> ci -> dep;
+  }
+
+  subgraph cluster_aws { label="AWS (us-east-1)"; style="rounded,filled"; fillcolor="#EFF6FF"; color="#3B82F6";
+    s3 [label="S3\nmodel + gate report"]; ecr [label="ECR\ntraffic-api image"]; ec2 [label="EC2\nFlask API (gunicorn)\n/health /model-info /predict"]; cw [label="CloudWatch\nlogs + CPU alarm"]; iam [label="IAM roles\n(OIDC, SSM)", fillcolor="#E5E7EB"];
+    s3 -> ec2 [label="model"]; ecr -> ec2 [label="image"]; ec2 -> cw; iam -> ec2 [style=dotted];
+  }
+
+  subgraph cluster_local { label="Local / demo"; style="rounded,filled"; fillcolor="#FDF2F8"; color="#EC4899";
+    comp [label="Docker Compose\nAPI, Prometheus,\nGrafana, drift exporter"]; k8s [label="Kubernetes (kind)\n3 replicas, probes"]; bento [label="BentoML service"];
+  }
+
+  user [label="Client\n(curl / app)", shape=ellipse, fillcolor="#E5E7EB"];
+
+  dags -> af [label="data"];
+  kf -> mlf [label="log + register"]; kf -> gate; gate -> mlf [label="pass only"];
+  gate -> s3 [label="approved model"];
+  dep -> ecr; dep -> ec2 [label="SSM deploy\n+ rollback"];
+  gh -> dep [style=invis];
+  user -> ec2 [label="HTTP"];
+  ec2 -> comp [style=invis];
+  comp -> af [label="drift status", style=dashed, constraint=false];
+  mlf -> bento [style=dashed]; ec2 -> k8s [style=invis];
+}

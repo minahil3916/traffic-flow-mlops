@@ -71,3 +71,11 @@ python -m pytest tests/ -q
 ```
 
 Reproducing the pipeline needs the raw data from DagsHub and a running MLflow server. See the runbook. Never run `dvc repro` on the machine that holds the deployed model without checking the model version first, because it retrains and overwrites `artifacts/random_forest.joblib`.
+
+## Diagrams and API
+
+![Architecture](docs/diagrams/architecture.png)
+
+![Workflow](docs/diagrams/workflow.png)
+
+Example requests and responses: [`docs/API.md`](docs/API.md).
