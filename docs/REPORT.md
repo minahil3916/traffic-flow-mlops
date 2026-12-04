@@ -31,7 +31,7 @@ Test MAE 22.07 and RMSE 34.70 against 25.47 and 40.15 for persistence. The valid
 | Kubernetes, process crash | container restarted automatically |
 | Drift alert | `DataDriftDetected` firing in Prometheus |
 | Kubeflow | Full-data run passed the gate and published the model; a 100-sample run failed the gate and `reject-model` ran (`reports/figures/kubeflow_passed.png`, `kubeflow_rejected.png`) |
-| Rollback | Deploy workflow re-run with image tag `0e325d1-7dd397ca362b`; server restarted on it and `/health` returned OK (`reports/figures/rollback_workflow.png`, `rollback_health.png`). CloudWatch shows the container logs and the CPU alarm (`cloudwatch_logs.png`, `cloudwatch_alarm.png`) |
+| Rollback | Deploy workflow re-run with image tag `0e325d1-7dd397ca362b`; server restarted on it and `/health` returned OK (`reports/figures/rollback_workflows.png`, `rollback_health.png`). CloudWatch shows the container logs and the CPU alarm (`cloudwatch_logs.png`, `cloudwatch_alarms.png`) |
 
 ## 6. Risk assessment
 | Risk | Impact | Mitigation |
