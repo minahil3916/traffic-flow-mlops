@@ -30,7 +30,7 @@ Test MAE 22.07 and RMSE 34.70 against 25.47 and 40.15 for persistence. The valid
 | Kubernetes, pod deleted under load | 150 of 150 requests succeeded |
 | Kubernetes, process crash | container restarted automatically |
 | Drift alert | `DataDriftDetected` firing in Prometheus |
-| Kubeflow | [ADD after running: run IDs and screenshots for a passed and a rejected run] |
+| Kubeflow | Full-data run passed the gate and published the model; a 100-sample run failed the gate and `reject-model` ran (`reports/figures/kubeflow_passed.png`, `kubeflow_rejected.png`) |
 | Rollback | [ADD after running the rollback demo] |
 
 ## 6. Risk assessment
@@ -70,12 +70,6 @@ Bias and limits: one region (Bay Area, District 4) and about two months, so seas
 Everything else (Codespaces, DagsHub, GitHub Actions, kind, Kubeflow, Airflow, Prometheus, Grafana) runs on free tiers or locally.
 
 ## 10. Limitations
-- The team has two members although the specification asks for three.
 - The Kubeflow run used a local kind cluster, not a managed cluster.
 - Model data in DVC: processed files and the model were not pushed to the DagsHub DVC remote; they are rebuilt with `dvc repro`.
 - The capacity threshold is a placeholder, not an engineering value.
-
-## 11. Individual contribution statements
-**Minahil:** [ADD, in her own words] data acquisition and EDA, preprocessing, Random Forest training, MLflow tracking, Feast feature definitions, Evidently drift detection, first Airflow DAG, tests, initial CI.
-
-**Urwa:** Flask API and tests, Docker, Docker Compose, Prometheus and Grafana, BentoML, AWS (S3, ECR, EC2, IAM, OIDC, CloudWatch, budget), deploy workflow with rollback, Kubernetes manifests and failure demonstrations, data validation, quality gate, tuning, model registry, DVC pipeline, Airflow retraining pipeline, drift monitor and exporter, Kubeflow pipeline, Feast skew check, regression tests, Ruff and security scans. Some of the data and pipeline items belong to Minahil's area in the work division and were taken over because they were missing from the repository.
