@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from feast import Entity, FeatureView, Field, FileSource
-from feast.types import Float32, Int64
+from feast.types import Float32
 from feast.value_type import ValueType
 
 # Each traffic sensor is identified by its sensor ID.

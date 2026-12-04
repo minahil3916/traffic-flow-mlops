@@ -242,7 +242,7 @@ deploymentSpec:
           \ model: Input[Model],\n    metrics: Output[Metrics],\n) -> bool:\n    import\
           \ os\n    import sys\n\n    app = os.getenv(\"APP_DIR\", \"/app\")\n   \
           \ os.chdir(app)\n    sys.path.insert(0, app)\n    import joblib\n    import\
-          \ numpy as np\n    from src.config import load_config\n    from src.models.baseline_model\
+          \ numpy as np\n\n    from src.config import load_config\n    from src.models.baseline_model\
           \ import evaluate_baseline\n    from src.models.evaluate import check_gate\n\
           \    from src.models.random_forest import evaluate_model\n\n    data = np.load(sequences.path)\n\
           \    train = np.load(splits.path)[\"train\"]\n    mean, std = train[:, :,\
@@ -300,7 +300,7 @@ deploymentSpec:
           \ sample_size: int, n_estimators: int\n):\n    import os\n    import sys\n\
           \n    app = os.getenv(\"APP_DIR\", \"/app\")\n    os.chdir(app)\n    sys.path.insert(0,\
           \ app)\n    import joblib\n    import numpy as np\n    from sklearn.ensemble\
-          \ import RandomForestRegressor\n    from src.models.random_forest import\
+          \ import RandomForestRegressor\n\n    from src.models.random_forest import\
           \ prepare_training_data\n\n    data = np.load(sequences.path)\n    X, y\
           \ = prepare_training_data(data[\"X_train\"], data[\"y_train\"], sample_size)\n\
           \    forest = RandomForestRegressor(\n        n_estimators=n_estimators,\
@@ -330,7 +330,7 @@ deploymentSpec:
         - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
           \ *\n\ndef validate_data() -> int:\n    import os\n    import sys\n\n  \
           \  app = os.getenv(\"APP_DIR\", \"/app\")\n    os.chdir(app)\n    sys.path.insert(0,\
-          \ app)\n    import numpy as np\n    from src.config import load_config\n\
+          \ app)\n    import numpy as np\n\n    from src.config import load_config\n\
           \    from src.data.validation import validate_array\n\n    config = load_config()\n\
           \    rows = validate_array(np.load(config[\"paths\"][\"raw_data\"])[\"data\"\
           ], config[\"validation\"])\n    print(f\"Data validation passed: {rows:,}\

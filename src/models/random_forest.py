@@ -1,12 +1,14 @@
 import os
+from pathlib import Path
+
+import joblib
 import mlflow
 import mlflow.sklearn
 import numpy as np
 import pandas as pd
-from pathlib import Path
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error
-import joblib
+
 
 def prepare_training_data(X, y, sample_size=150000):
 

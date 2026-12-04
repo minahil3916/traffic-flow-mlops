@@ -1,10 +1,7 @@
 
 import numpy as np
 
-from src.data.create_sequences import (
-    create_sequences,
-    create_evaluation_sequences
-)
+from src.data.create_sequences import create_evaluation_sequences, create_sequences
 
 
 def test_create_sequences():

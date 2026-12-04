@@ -1,6 +1,6 @@
 
-import numpy as np
 import joblib
+import numpy as np
 
 
 def load_model():
