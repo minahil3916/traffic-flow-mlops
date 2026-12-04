@@ -50,3 +50,4 @@ feature_store/registry.db-wal
 # Generated drift reports
 reports/drift/*
 !reports/drift/.gitkeep
+kubeflow/wheels/
